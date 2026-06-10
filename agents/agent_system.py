@@ -58,7 +58,7 @@ class StockAnalysisSystem:
             self.settings = get_settings()
             print("✅ LLM 大模型初始化完成")
 
-            self._api_key = self.settings.tushare_token
+            self._api_key = self.settings.mx_apikey
             if self._api_key:
                 print("✅ 数据接口 API Key 加载完成")
 
@@ -66,6 +66,8 @@ class StockAnalysisSystem:
             self._advisor = None
             self._serenity_agent = None
             self._fusion_role_agent = None
+            self._sentiment_agent = None
+            self._data_analysis_agent = None  # 数据分析Agent实例
             self._initialized = True
 
             print("✅ 股票多智能体系统初始化成功！")
@@ -121,10 +123,6 @@ class StockAnalysisSystem:
             from .sub_agents.fusion_role_agent import create_fusion_role_agent
             self._fusion_role_agent = create_fusion_role_agent(llm=self._ensure_llm())
         return self._fusion_role_agent
-
-    # ------------------------------
-    # 双角色融合评审
-    # ------------------------------
     def evaluate_fusion_stream(self, stock_code: str, stock_name: str = ""):
         yield {"type": "meta", "stock_code": stock_code, "stock_name": stock_name}
         yield {"type": "status", "content": "1/3 正在生成巴菲特价值分析报告..."}
@@ -174,7 +172,98 @@ class StockAnalysisSystem:
             stock_code=stock_code,
             stock_name=stock_name
         )
+    # ------------------------------
+    # 舆情分析 Agent
+    # ------------------------------
+    def get_sentiment_agent(self):
+        """获取舆情分析 Agent"""
+        if self._sentiment_agent is None: # 没有才创建，用缓存
+            from .sub_agents.sentiment_agent import create_sentiment_agent
+            self._sentiment_agent = create_sentiment_agent(
+                llm=self._ensure_llm(), # 传入大模型
+            )
+        return self._sentiment_agent # 返回单例
+    def run_sentiment(
+        self,
+        stock_code: str,
+        stock_name: str = "",
+        *,
+        max_answer_chars: Optional[int] = None,
+    ) -> str:
+        """非流式舆情分析 — 返回完整文本，供协调者Agent内部调用"""
+        agent = self.get_sentiment_agent()
+        stock_label = f"{stock_name}({stock_code})" if stock_name else stock_code
+        task = f"请搜索并分析股票 {stock_label} 的最新金融资讯、研究报告和公告，判断市场舆情趋势。"
+        if max_answer_chars:
+            task += _coord_answer_cap_hint(max_answer_chars)
+        try:
+            out = (agent.run(task) or "").strip()
+            if not out:
+                return (
+                    "[舆情分析未生成有效正文：可能因网络/超时或模型提前结束。"
+                    "建议在个股页使用「AI舆情分析」流式重试，或在 .env 将 LLM_TIMEOUT 调至 300 后重启后端。]"
+                )
+            return _apply_answer_cap(out, max_answer_chars)
+        except Exception as e:
+            return f"[舆情分析失败: {e}]"
+    def analyze_sentiment_stream(self, stock_code: str, stock_name: str = ""):
+        """流式舆情分析"""
+        from .sub_agents.sentiment_agent import analyze_sentiment_stream
+        agent = self.get_sentiment_agent()
+        yield from analyze_sentiment_stream(
+            agent=agent,
+            stock_code=stock_code,
+            stock_name=stock_name,
+        )
+    # ------------------------------
+    # 数据分析 Agent
+    # ------------------------------
+    def get_data_analysis_agent(self):
+        """获取数据分析 Agent"""
+        if self._data_analysis_agent is None:
+            from  .sub_agents.data_analysis_agent import create_data_analysis_agent
+            self._data_analysis_agent = create_data_analysis_agent(
+                llm=self._ensure_llm(),  # 传入大模型
+            )
+        return self._data_analysis_agent
+    def run_data_analysis(
+        self,
+        stock_code: str,
+        stock_name: str = "",
+        *,  #星号 * 后面的参数，调用时必须写名字，不能只写数字 / 值！
+        max_answer_chars: Optional[int] = None,
+        ) -> str:
+        """非流式数据分析 — 返回完整文本，供协调者Agent内部调用"""
+        agent=self.get_data_analysis_agent()
+        stock_label = f"{stock_name}({stock_code})" if stock_name else stock_code
+        task = f"""请查询股票 {stock_label} 的以下数据并进行综合分析：
+        1. 实时行情（价格、涨跌幅、成交量、换手率等）
+        2. 核心财务指标（ROE、净利润、营收增长率、毛利率等）
+        3. 估值水平（市盈率、市净率、股息率等）
+        4. 公司基本概况
 
+        请给出专业的数据分析报告。"""
+        if max_answer_chars:
+            task += _coord_answer_cap_hint(max_answer_chars)
+        try:
+            out = (agent.run(task) or "").strip()
+            if not out:
+                return (
+                    "[数据分析未生成有效正文：可能因网络/超时或模型提前结束。"
+                    "建议使用个股页「AI数据分析」流式重试，或在 .env 将 LLM_TIMEOUT 调至 300 后重启后端。]"
+                )
+            return _apply_answer_cap(out, max_answer_chars)
+        except Exception as e:
+            return f"[数据分析失败: {e}]"
+
+    def analyze_data_stream(self, stock_code: str, stock_name: str = ""):
+        """流式数据分析"""
+        from .sub_agents.data_analysis_agent import analyze_data_stream
+        yield from analyze_data_stream(
+            agent=self.get_data_analysis_agent(),
+            stock_code=stock_code,
+            stock_name=stock_name,
+        )
 # ===================== 单例模式 =====================
 _agent_lock = threading.Lock()
 _agent_system_instance: Optional["StockAnalysisSystem"] = None

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # --------------------------
     # 股票数据接口 KEY
     # --------------------------
-    tushare_token: str = ""
+    mx_apikey: str = ""
 
     # --------------------------
     # LLM 全局配置（统一命名）
@@ -51,7 +51,9 @@ class Settings(BaseSettings):
     # 日志
     # --------------------------
     log_level: str = "INFO"
-
+    #skill
+    mx_search_module_path: str = "skills.mx-finance-search.scripts.get_data"
+    mx_data_module_path: str = "skills.mx-finance-data.scripts.get_data"
     class Config:
         env_file = ".env"
         case_sensitive = False
@@ -72,8 +74,8 @@ def get_settings() -> Settings:
 def validate_config():
     """检查核心配置是否完整"""
     errors = []
-    if not settings.tushare_token:
-        errors.append("❌ TUSHARE_TOKEN 未配置")
+    if not settings.mx_apikey:
+        errors.append("❌ MX_APIKEY 未配置")
     if not settings.llm_api_key:
         errors.append("❌ LLM_API_KEY 未配置")
 
