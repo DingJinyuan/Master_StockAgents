@@ -68,6 +68,7 @@ class StockAnalysisSystem:
             self._fusion_role_agent = None
             self._sentiment_agent = None
             self._data_analysis_agent = None  # 数据分析Agent实例
+            self._duanyongping_agent = None
             self._initialized = True
 
             print("✅ 股票多智能体系统初始化成功！")
@@ -264,6 +265,48 @@ class StockAnalysisSystem:
             stock_code=stock_code,
             stock_name=stock_name,
         )
+    # ------------------------------
+    # 段永平 Agent
+    # ------------------------------
+    def get_duanyongping_agent(self):
+        """duanyongping agent"""
+        if self._duanyongping_agent is None:
+            from .sub_agents.duanyongping_agent import create_duanyongping_agent
+            self._duanyongping_agent = create_duanyongping_agent(llm=self._ensure_llm())
+        return self._duanyongping_agent
+    def run_duanyongping(
+        self,
+        task: str,
+        *,
+        max_answer_chars: Optional[int] = None,
+    ) -> str:
+        """非流式投资建议 — 返回完整文本，供协调者Agent内部调用"""
+        agent = self.get_duanyongping_agent()
+        if max_answer_chars:
+            task = task + _coord_answer_cap_hint(max_answer_chars)
+        try:
+            out = (agent.run(task) or "").strip()
+            return _apply_answer_cap(out, max_answer_chars)
+        except Exception as e:
+            return f"[投资分析失败: {e}]"
+    # ---- AI 对话助手（协调者）----
+
+    def chat_stream(self, user_message: str, history: list = None):
+        """AI对话助手流式接口 - 协调者Agent解析用户需求并调度子Agent"""
+        from .sub_agents.coordinator_agent import coordinator_chat_stream
+        yield from coordinator_chat_stream(
+            llm=self._ensure_llm(),
+            user_message=user_message,
+            history=history or [],
+            agent_system=self,
+        )
+    # ---- 健康检查 ----
+    def is_ready(self) -> bool:
+        try:
+            self._ensure_llm()
+            return True
+        except Exception:
+            return False
 # ===================== 单例模式 =====================
 _agent_lock = threading.Lock()
 _agent_system_instance: Optional["StockAnalysisSystem"] = None

@@ -26,7 +26,7 @@ from ..prompts.data_analysis_prompt import (
 def create_data_analysis_agent(
     llm: HelloAgentsLLM = None,
     system_prompt: str = None,
-    max_steps: int = 3,
+    max_steps: int = 10,
 ) -> ReActAgent:
     """创建数据分析Agent"""
     if llm is None:

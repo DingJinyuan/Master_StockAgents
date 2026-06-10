@@ -21,5 +21,8 @@ def run_test():
         content = msg.get("content") or msg.get("text", "")
         print(f"[{t}] {content}")
 
+
+
+
 if __name__ == "__main__":
     run_test()
