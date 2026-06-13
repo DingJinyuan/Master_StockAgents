@@ -1,13 +1,13 @@
 """
-基于HelloAgents框架实现的多智能体金融分析系统 — 段永平Agent
+基于HelloAgents框架实现的多智能体金融分析系统 — 段永平投资分析Agent
 
-基于 HelloAgents ReActAgent，根据提供的数据进行综合分析并给出投资建议。
-允许协调者Agent调用，支持流式输出。
+基于 HelloAgents ReAct 范式，结合段永平投资理念完成个股综合研判并输出投资建议。
+支持被协调者Agent调度，同时提供标准流式输出能力。
 """
 
 from typing import Iterator, Optional
 
-# HelloAgents 框架依赖
+# HelloAgents 框架核心依赖
 from hello_agents.agents.react_agent import ReActAgent
 from hello_agents.tools import ToolRegistry
 from hello_agents.core.llm import HelloAgentsLLM
@@ -26,16 +26,15 @@ def create_duanyongping_agent(
     system_prompt: str = None,
     max_steps: int = 5,
 )-> ReActAgent:
-    """创建段永平投资顾问Agent
-
-        Args:
-            llm: HelloAgentsLLM实例
-            system_prompt: 自定义系统提示词
-            max_steps: 最大推理步数
-
-        Returns:
-            配置好的ReActAgent实例
-        """
+    """
+    创建段永平投资分析智能体实例
+    Args:
+        llm: 大模型实例
+        system_prompt: 自定义系统提示词
+        max_steps: 最大推理步数
+    Returns:
+        已完成配置的 ReActAgent 实例
+    """
 
     if llm is None:
         llm = get_llm()
@@ -58,14 +57,13 @@ def advise_stream(
     agent: ReActAgent,
     task: str,
 ) -> Iterator[dict]:
-    """流式投资建议 - 供协调者Agent调用
-
+    """
+    段永平分析流式接口（专供协调者Agent调用）
     Args:
-        agent: 已配置的投资顾问Agent
-        task: 分析任务和数据
-
+        agent: 已初始化的智能体实例
+        task: 分析任务文本与个股数据
     Yields:
-        dict: {"type": "status"|"delta"|"done"|"error", "content": str}
+        项目统一流式字典，包含状态、内容、结束、错误类型
     """
     if agent is None:
         yield {"type": "error", "content": "投资顾问段永平Agent未初始化"}
@@ -79,4 +77,3 @@ def advise_stream(
         yield {"type": "done"}
     except Exception as e:
         yield {"type": "error", "content": f"投资分析出错: {e}"}
-

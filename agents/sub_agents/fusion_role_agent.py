@@ -1,7 +1,8 @@
 """
 双角色对抗评审融合Agent
-价值派 + 科技派 交叉互审，基于Reflection多轮评审机制
-完全仿照巴菲特Agent标准写法
+
+采用 Reflection 多轮反思评审机制，实现价值派与科技派内容交叉互审、查漏补全、综合优化。
+代码结构与调用规范完全对齐巴菲特评估Agent。
 """
 from typing import Iterator, Optional
 
@@ -21,6 +22,7 @@ from ..prompts.fusion_role_prompt import (
 
 
 def _get_fusion_role_reflect_count() -> int:
+    """读取全局配置，获取融合评审最大反思迭代次数"""
     settings = get_settings()
     try:
         return max(0, int(settings.fusion_role_max_reflections))
@@ -32,6 +34,10 @@ def create_fusion_role_agent(
     llm: HelloAgentsLLM = None,
     max_reflections: Optional[int] = None
 ) -> ReflectionAgent:
+    """
+    创建双角色对抗评审融合智能体
+    加载三阶段提示词并配置反思迭代参数
+    """
     if llm is None:
         llm = get_llm()
 
@@ -55,7 +61,7 @@ def create_fusion_role_agent(
     return agent
 
 
-# ====================== 【完全仿照 advisor 写法】 ======================
+# 接口结构与逻辑完全参照巴菲特评估Agent实现
 def evaluate_fusion_stream(
     llm: HelloAgentsLLM,
     buffett_content: str,
@@ -64,13 +70,13 @@ def evaluate_fusion_stream(
     stock_name: str = ""
 ) -> Iterator[dict]:
     """
-    双角色对抗评审流式输出（全部逻辑在这里！）
-    完全和巴菲特Agent保持一样的结构！
+    双角色对抗评审流式对外接口
+    整合价值派、科技派两份分析内容，执行交叉评审并以标准流式格式返回结果
     """
     yield {"type": "meta", "stock_code": stock_code, "stock_name": stock_name}
     yield {"type": "status", "content": "3/3 价值派 & 科技派 交叉评审、优化综合报告..."}
 
-    # 拼接内容（在这里！不在主程序！）
+    # 整合两份分析内容，组装为评审任务输入
     final_input = f"""
 【巴菲特价值分析】
 {buffett_content}

@@ -1,9 +1,9 @@
 """
 基于HelloAgents框架实现的多智能体金融分析系统 — 巴菲特评估Agent（投资顾问Agent）
 
-基于 HelloAgents ReflectionAgent（反思范式），结合巴菲特价值投资思维，
-对股票进行深度评估分析。**仅允许巴菲特评估界面调用，不允许协调者Agent调用。**
-支持流式输出评估报告。
+基于 HelloAgents ReflectionAgent 反思范式，结合巴菲特价值投资理念，
+完成个股深度价值评估。**仅限独立巴菲特评估界面调用，不对外提供给协调器调度**。
+整体支持流式输出评估报告。
 """
 from typing import Iterator, Optional
 
@@ -25,7 +25,7 @@ from ..prompts.advisor_prompt import (
 
 
 def _max_reflections_from_config() -> int:
-    """从全局配置读取最大反思迭代次数"""
+    """读取全局配置，获取Agent最大反思迭代次数"""
     settings = get_settings()
     try:
         return max(0, int(settings.buffett_max_reflections))
@@ -38,14 +38,15 @@ def create_advisor_agent(
     custom_prompts: dict = None,
     max_reflections: Optional[int] = None,
 ) -> ReflectionAgent:
-    """创建巴菲特评估Agent（仅限巴菲特评估界面调用）
-        初始分析 → 反思检查 → 优化改写
-    Args:
-        llm: HelloAgentsLLM实例
-        custom_prompts: 自定义三阶段提示词
-        max_reflections: 最大反思迭代次数；为 None 时读取全局配置
     """
-    # 优先使用全局单例 LLM
+    创建巴菲特价值评估智能体
+    执行流程：初始分析内容生成 → 反思校验问题 → 迭代优化改写
+    Args:
+        llm: 大模型实例
+        custom_prompts: 自定义三阶段提示词集合
+        max_reflections: 最大反思迭代次数；传None则自动读取全局配置
+    """
+    # 优先使用全局单例大模型
     if llm is None:
         llm = get_llm()
 
@@ -75,13 +76,16 @@ def evaluate_buffett_stream(
     stock_code: str = "",
     stock_name: str = "",
 ) -> Iterator[dict]:
-    """流式巴菲特评估 - 收集数据并通过ReflectionAgent生成评估报告（前端调用入口）"""
+    """
+    巴菲特评估流式对外入口（前端专用调用接口）
+    流程：采集个股全量数据 → 调用反思型Agent → 流式返回评估报告
+    """
     if llm is None:
         llm = get_llm()
-    # 发送股票元信息
+    # 下发股票基础元数据
     yield {"type": "meta", "stock_code": stock_code, "stock_name": stock_name}
     yield {"type": "status", "content": "正在获取分析数据..."}
-    # 获取股票数据
+    # 采集个股行情、财务、舆情等数据
     try:
         data_context = _collect_stock_data(stock_code, stock_name)
     except Exception as e:
@@ -90,7 +94,7 @@ def evaluate_buffett_stream(
         return
 
     yield {"type": "status", "content": f"数据获取完成，开始巴菲特式评估分析..."}
-    # 构造任务
+    # 拼接分析任务文本
     task = f"""
 ## 分析数据:
 {data_context}
@@ -99,11 +103,13 @@ def evaluate_buffett_stream(
 """
 
     agent = create_advisor_agent(llm=llm)
+    # 动态替换提示词中的股票与数据占位符
     agent.prompts["initial"] = BUFFETT_INITIAL_PROMPT.replace(
         "{stock_code}", stock_code
     ).replace("{stock_name}", stock_name).replace("{data_context}", data_context)
 
     try:
+        # 遍历框架原生流式事件，转为项目统一流格式
         for event in agent.stream_run(task, conversation_id=None):
             if event.event_type == "status":
                 yield {"type": "status", "content": event.content}
@@ -123,12 +129,12 @@ def evaluate_buffett_stream(
 
 
 def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
-    """收集股票分析所需数据"""
+    """整合个股多维度数据：行情、财务、公司概况、舆情资讯"""
     parts = []
     try:
         from app.services import market_service, news_service
 
-        # 行情数据
+        # 读取实时行情数据
         try:
             quote = market_service.get_stock_quote(stock_code)
             if quote and quote.get("success"):
@@ -136,7 +142,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 行情数据\n获取失败")
 
-        # 财务数据
+        # 读取财务指标数据
         try:
             financial = market_service.get_stock_financial(stock_code)
             if financial and financial.get("success"):
@@ -144,7 +150,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 财务数据\n获取失败")
 
-        # 公司概况
+        # 读取公司基础信息
         try:
             profile = market_service.get_stock_profile(stock_code)
             if profile and profile.get("success"):
@@ -152,7 +158,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 公司概况\n获取失败")
 
-        # 舆情数据
+        # 读取舆情分析数据
         try:
             sentiment = news_service.analyze_sentiment(stock_code)
             if sentiment and sentiment.get("success"):
@@ -167,5 +173,5 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
 
 
 def _truncate(text: str, max_len: int) -> str:
-    """内部快捷截断方法"""
+    """内部工具：按长度截断文本，避免内容过长"""
     return truncate_at_natural_boundary(text or "", max_len, "...[已截断]")

@@ -1,7 +1,8 @@
 """
 Serenity 硬核科技供应链分析 Agent
-适配：AI算力、半导体、光子、先进封装、核心材料/设备等硬核科技标的
-基于多轮反思评审机制，对标科技版巴菲特投资体系
+
+专注AI算力、半导体、光子、先进封装、核心材料与设备等科技类个股分析，
+基于 Reflection 多轮反思评审机制打造，对标科技领域专属投资分析体系。
 """
 from typing import Iterator, Optional
 
@@ -23,7 +24,7 @@ from ..prompts.serenity_prompt import (
 
 
 def _max_reflections_from_config() -> int:
-    """从全局配置读取最大反思评审轮数"""
+    """读取全局配置，获取科技分析Agent最大反思评审轮数"""
     settings = get_settings()
     try:
         return max(0, int(settings.serenity_max_reflections))
@@ -37,21 +38,21 @@ def create_serenity_agent(
     max_reflections: Optional[int] = None,
 ) -> ReflectionAgent:
     """
-    创建 Serenity 硬核科技供应链分析 Agent
-    :param llm: 外部传入LLM实例，为空则使用全局单例
-    :param custom_prompts: 自定义提示词
+    创建 Serenity 硬核科技供应链分析智能体
+    :param llm: 外部传入大模型实例，为空则自动使用全局单例
+    :param custom_prompts: 自定义三阶段分析提示词
     :param max_reflections: 最大反思迭代轮数
-    :return: 初始化完成的 ReflectionAgent
+    :return: 完成初始化的 ReflectionAgent 实例
     """
-    # 优先使用全局懒加载 LLM 单例
+    # 优先加载全局默认大模型
     if llm is None:
         llm = get_llm()
 
-    # 读取默认反思轮数
+    # 未指定轮数则读取全局配置
     if max_reflections is None:
         max_reflections = _max_reflections_from_config()
 
-    # 绑定三段式提示词
+    # 绑定初始化、反思、优化三段式提示词
     prompts = custom_prompts or {
         "initial": SERENITY_INITIAL_PROMPT,
         "reflect": SERENITY_REFLECT_PROMPT,
@@ -75,17 +76,17 @@ def evaluate_serenity_stream(
     stock_name: str = "",
 ) -> Iterator[dict]:
     """
-    流式接口：Serenity 科技标的分析（对外统一调用入口）
-    输出标准流式事件：meta / status / delta / thought / done / error
+    科技标的分析流式对外统一入口
+    输出项目标准流式事件：meta / status / delta / thought / done / error
     """
     if llm is None:
         llm = get_llm()
 
-    # 推送基础元数据
+    # 推送股票基础元数据
     yield {"type": "meta", "stock_code": stock_code, "stock_name": stock_name}
     yield {"type": "status", "content": "正在加载产业链、财务、公司基本面数据..."}
 
-    # 采集股票全量数据
+    # 整合个股多维度分析数据
     try:
         data_context = _collect_stock_data(stock_code, stock_name)
     except Exception as e:
@@ -95,20 +96,20 @@ def evaluate_serenity_stream(
 
     yield {"type": "status", "content": "数据加载完成，开始供应链与技术壁垒分析及多轮评审..."}
 
-    # 组装任务文本
+    # 组装完整分析任务文本
     task_content = f"""
 ## 标的原始数据
 {data_context}
 请按照Serenity硬核科技投资框架完成全面分析。
 """
 
-    # 初始化Agent并替换动态变量
+    # 初始化智能体并动态替换提示词占位符
     agent = create_serenity_agent(llm=llm)
     agent.prompts["initial"] = SERENITY_INITIAL_PROMPT.replace(
         "{stock_code}", stock_code
     ).replace("{stock_name}", stock_name).replace("{data_context}", data_context)
 
-    # 流式运行并转发事件
+    # 执行分析并转发框架原生流式事件
     try:
         for event in agent.stream_run(task_content, conversation_id=None):
             if event.event_type == "status":
@@ -130,14 +131,14 @@ def evaluate_serenity_stream(
 
 def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
     """
-    采集行情、财务、公司概况、舆情数据
-    完全复用现有数据服务，科技标的重点依赖财务+公司业务描述
+    统一采集个股行情、财务、公司概况、舆情数据
+    复用现有业务数据服务，科技标的重点依托财务指标与主营业务信息
     """
     parts = []
     try:
         from app.services import market_service, news_service
 
-        # 行情数据
+        # 获取实时行情数据
         try:
             quote = market_service.get_stock_quote(stock_code)
             if quote and quote.get("success"):
@@ -145,7 +146,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 行情数据\n获取失败")
 
-        # 财务数据（科技股重点看营收、增速、研发费用、现金流）
+        # 获取财务数据（侧重营收、增速、研发投入、现金流等科技股核心指标）
         try:
             financial = market_service.get_stock_financial(stock_code)
             if financial and financial.get("success"):
@@ -153,7 +154,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 财务数据\n获取失败")
 
-        # 公司概况（重点：主营业务、技术、产品、客户）
+        # 获取公司基础信息（重点关注业务、核心技术、产品与客户体系）
         try:
             profile = market_service.get_stock_profile(stock_code)
             if profile and profile.get("success"):
@@ -161,7 +162,7 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
         except Exception:
             parts.append("## 公司概况\n获取失败")
 
-        # 行业舆情、产业动态
+        # 获取行业舆情与产业动态信息
         try:
             sentiment = news_service.analyze_sentiment(stock_code)
             if sentiment and sentiment.get("success"):
@@ -176,5 +177,5 @@ def _collect_stock_data(stock_code: str, stock_name: str = "") -> str:
 
 
 def _truncate(text: str, max_len: int) -> str:
-    """内部快捷调用全局智能文本截断工具"""
+    """内部工具方法：调用全局接口实现文本超长截断"""
     return truncate_at_natural_boundary(text or "", max_len, "...[内容过长已截断]")

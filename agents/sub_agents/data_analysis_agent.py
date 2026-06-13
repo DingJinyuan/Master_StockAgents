@@ -1,8 +1,8 @@
 """
 基于HelloAgents框架实现的多智能体金融分析系统 — 数据分析Agent
 
-基于 HelloAgents ReActAgent，使用 mx_data 工具查询行情和财务数据，
-执行基本面和技术面的深度分析。
+基于 HelloAgents ReAct 智能体范式，调用 mx_data 数据工具获取个股行情、财务、估值等信息，
+完成个股基本面与技术面综合分析，并以流式方式输出结果。
 """
 from typing import Iterator, Optional
 import json
@@ -28,7 +28,10 @@ def create_data_analysis_agent(
     system_prompt: str = None,
     max_steps: int = 10,
 ) -> ReActAgent:
-    """创建数据分析Agent"""
+    """
+    创建数据分析智能体实例
+    注册数据查询工具，加载对应分析提示词并配置运行参数
+    """
     if llm is None:
         llm = get_llm()
 
@@ -54,7 +57,10 @@ def analyze_data_stream(
     stock_code: str = "",
     stock_name: str = "",
 ) -> Iterator[dict]:
-    """流式数据分析"""
+    """
+    数据分析流式对外接口
+    下发基础信息、执行数据查询与分析，统一转换为项目标准流式格式返回
+    """
     stock_label = f"{stock_name}({stock_code})" if stock_name else stock_code
 
     yield {"type": "meta", "stock_code": stock_code, "stock_name": stock_name}
